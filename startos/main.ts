@@ -10,8 +10,10 @@ import {
   adminUsername,
   appDir,
   bridgeOnly,
+  conflicts,
   downloadLayout,
   downloadPlace,
+  FileManager,
   fileManagers,
   fileManagerTitles,
   lidarrHostId,
@@ -67,8 +69,7 @@ function locate(place: Place, grants: T.GrantedSharedVolume[]): Folder | null {
     : null
 }
 
-const noMounts = () => sdk.Mounts.of()
-type Mounts = ReturnType<typeof noMounts>
+type Mounts = ReturnType<typeof sdk.Mounts.of>
 
 function storageRoot(folder: Folder): string {
   if (folder.place.source !== 'volume') {
@@ -78,56 +79,30 @@ function storageRoot(folder: Folder): string {
   return sharedVolumePath(folder.grant.name)
 }
 
+function mountStorage(
+  mounts: Mounts,
+  place: Place,
+  options: { mountpoint: string; subpath: string | null; readonly: boolean },
+): Mounts {
+  return place.source === 'volume'
+    ? mounts.mountSharedVolume({ id: place.volumeId, ...options })
+    : mounts.mountDependency({
+        dependencyId: place.source,
+        volumeId: 'data',
+        ...options,
+      })
+}
+
 function mountDownload(
   mounts: Mounts,
   folder: Folder,
   layout: ReturnType<typeof downloadLayout>,
 ): Mounts {
-  return folder.place.source === 'volume'
-    ? mounts.mountSharedVolume({
-        id: folder.place.volumeId,
-        mountpoint: layout.mountpoint,
-        subpath: layout.subpath,
-        readonly: false,
-      })
-    : mounts.mountDependency({
-        dependencyId: folder.place.source,
-        volumeId: 'data',
-        subpath: layout.subpath,
-        mountpoint: layout.mountpoint,
-        readonly: false,
-      })
-}
-
-// A read-only share mounted over the download tree would make saves fail.
-function shareCovers(
-  layout: ReturnType<typeof downloadLayout>,
-  shared: Folder,
-): boolean {
-  return [layout.mountpoint, layout.downloadDir, layout.incompleteDir].some(
-    (path) => path === shared.dir || path.startsWith(`${shared.dir}/`),
-  )
-}
-
-function mountFolder(
-  mounts: Mounts,
-  { place, dir }: Folder,
-  readonly: boolean,
-): Mounts {
-  return place.source === 'volume'
-    ? mounts.mountSharedVolume({
-        id: place.volumeId,
-        mountpoint: dir,
-        subpath: place.folder || null,
-        readonly,
-      })
-    : mounts.mountDependency({
-        dependencyId: place.source,
-        volumeId: 'data',
-        subpath: place.folder,
-        mountpoint: dir,
-        readonly,
-      })
+  return mountStorage(mounts, folder.place, {
+    mountpoint: layout.mountpoint,
+    subpath: layout.subpath,
+    readonly: false,
+  })
 }
 
 async function findFolder(
@@ -141,12 +116,10 @@ async function findFolder(
     effects,
     { imageId: 'slskd' },
     onVolume
-      ? noMounts()
-      : noMounts().mountDependency({
-          dependencyId: place.source,
-          volumeId: 'data',
-          subpath: place.folder,
+      ? sdk.Mounts.of()
+      : mountStorage(sdk.Mounts.of(), place, {
           mountpoint,
+          subpath: place.folder,
           readonly: true,
         }),
     'share-check',
@@ -163,6 +136,75 @@ async function findFolder(
   ).catch(() => 'missing' as const)
 }
 
+function fileManagerInstalled(effects: T.Effects, fileManager: FileManager) {
+  return sdk.getServiceManifest(effects, fileManager, (m) => m !== null).const()
+}
+
+type Sharing =
+  | { kind: 'ready' | 'offline'; folder: Folder; message: string }
+  | { kind: 'blocked'; message: string }
+
+async function resolveSharing(
+  effects: T.Effects,
+  place: Place | null,
+  download: Place,
+  grants: T.GrantedSharedVolume[],
+): Promise<Sharing | null> {
+  if (!place) return null
+  const folder = locate(place, grants)
+  if (!folder) {
+    return {
+      kind: 'blocked',
+      message: i18n(
+        'slskd no longer has access to the shared volume that holds the shared folder, so nothing is shared. Give it access again in StartOS, or choose another location in Shared Folder.',
+      ),
+    }
+  }
+  if (conflicts(download, place)) {
+    return {
+      kind: 'blocked',
+      message: i18n(
+        'The shared folder cannot be the download folder, or inside it or around it.',
+      ),
+    }
+  }
+  const status =
+    place.source !== 'volume' &&
+    !(await fileManagerInstalled(effects, place.source))
+      ? 'missing'
+      : await findFolder(effects, folder)
+  switch (status) {
+    case 'found':
+      return {
+        kind: 'ready',
+        folder,
+        message: i18n('Sharing ${folder}, read-only', {
+          folder: place.folder || folder.storage,
+        }),
+      }
+    case 'offline':
+      return {
+        kind: 'offline',
+        folder,
+        message: i18n(
+          '${volume} is not available, so nothing is shared. Sharing resumes once the volume is available again.',
+          { volume: folder.storage },
+        ),
+      }
+    case 'missing':
+      return {
+        kind: 'blocked',
+        message: i18n(
+          '${folder} was not found in ${fileManager}, so nothing is shared. Create it, then restart slskd.',
+          {
+            folder: place.folder || folder.storage,
+            fileManager: folder.storage,
+          },
+        ),
+      }
+  }
+}
+
 // StartOS creates a missing folder in a file manager when it mounts it, but not on a shared volume.
 async function createVolumeFolder(
   effects: T.Effects,
@@ -173,7 +215,7 @@ async function createVolumeFolder(
   return sdk.SubContainer.withTemp(
     effects,
     { imageId: 'slskd' },
-    noMounts(),
+    sdk.Mounts.of(),
     'download-folder',
     async (sub) => {
       const outcome = await sub.tryMountSharedVolume({
@@ -230,16 +272,17 @@ async function volumeProblem(
 }
 
 // StartOS reports changes in a volume's availability, but a mount can fail while it is listed as available.
-function retryLater(effects: T.Effects) {
-  setTimeout(() => effects.constRetry?.(), 60_000).unref()
+const volumeRetryMs = 60_000
+
+function retryDownloadFolder(effects: T.Effects) {
+  const timer = setTimeout(() => effects.constRetry?.(), volumeRetryMs).unref()
+  effects.onLeaveContext(() => clearTimeout(timer))
 }
 
 const lidarrShare = sdk.volumes.startos.subpath('lidarr-share')
 const lidarrApiKeyFile = FileHelper.string(`${lidarrShare}/api-key`)
 
-let lidarrMountedFor: string | null = null
-
-async function readLidarrApiKey(effects: T.Effects, address: string | null) {
+async function readLidarrApiKey(effects: T.Effects) {
   const published = await sdk
     .getServiceManifest(
       effects,
@@ -247,26 +290,20 @@ async function readLidarrApiKey(effects: T.Effects, address: string | null) {
       (m) => m?.volumes.includes('public') ?? false,
     )
     .const()
-  if (!address || !published) {
-    lidarrMountedFor = null
-    return null
-  }
+  if (!published) return null
   try {
-    // Mounting again unmounts first, pulling the file out from under the watcher.
-    if (lidarrMountedFor !== address) {
-      await mkdir(lidarrShare, { recursive: true })
-      await sdk.mount(effects, {
-        location: lidarrShare,
-        target: {
-          packageId: 'lidarr',
-          volumeId: 'public',
-          subpath: null,
-          readonly: true,
-          idmap: [],
-        },
-      })
-      lidarrMountedFor = address
-    }
+    // Lidarr can reuse its bridge address with a different public volume.
+    await mkdir(lidarrShare, { recursive: true })
+    await sdk.mount(effects, {
+      location: lidarrShare,
+      target: {
+        packageId: 'lidarr',
+        volumeId: 'public',
+        subpath: null,
+        readonly: true,
+        idmap: [],
+      },
+    })
     return await lidarrApiKeyFile
       .read(
         (key) => key,
@@ -308,22 +345,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
     target.source === 'volume' || shareTarget?.source === 'volume'
       ? await sdk.getSharedVolumes(effects).const()
       : []
-  const installed = (place: Place) =>
-    place.source === 'volume' ||
-    sdk.getServiceManifest(effects, place.source, (m) => m !== null).const()
-
   const download = locate(target, grants)
   const problem =
     target.source === 'volume'
       ? await volumeProblem(effects, target, download?.grant ?? null)
-      : (await installed(target))
+      : (await fileManagerInstalled(effects, target.source))
         ? null
         : i18n(
             '${fileManager} is not installed, so slskd is not running. Install it, or choose another location in Download Folder.',
             { fileManager: fileManagerTitles[target.source] },
           )
   if (!download || problem) {
-    if (download?.grant) retryLater(effects)
+    if (download?.grant && !download.grant.readonly) {
+      retryDownloadFolder(effects)
+    }
     return sdk.Daemons.of(effects).addHealthCheck('download-folder', {
       ready: {
         display: i18n('Download Folder'),
@@ -337,44 +372,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const layout = downloadLayout(storageRoot(download), target.folder)
   const downloadDir = layout.downloadDir
 
-  const share = shareTarget && locate(shareTarget, grants)
-  const shareStatus =
-    share && (await installed(share.place))
-      ? await findFolder(effects, share)
-      : 'missing'
-  if (shareStatus === 'offline') retryLater(effects)
-  const overlapping = !!share && shareCovers(layout, share)
-  const shared = share && shareStatus === 'found' && !overlapping ? share : null
-  const sharing = shared
-    ? {
-        result: 'success' as const,
-        message: i18n('Sharing ${folder}, read-only', {
-          folder: shared.place.folder || shared.storage,
-        }),
-      }
-    : {
-        result: 'failure' as const,
-        message: !share
-          ? i18n(
-              'slskd no longer has access to the shared volume that holds the shared folder, so nothing is shared. Give it access again in StartOS, or choose another location in Shared Folder.',
-            )
-          : overlapping
-            ? i18n(
-                'The shared folder cannot be the download folder, or inside it or around it.',
-              )
-            : shareStatus === 'offline'
-              ? i18n(
-                  '${volume} is not available, so nothing is shared. Sharing resumes once the volume is available again.',
-                  { volume: share.storage },
-                )
-              : i18n(
-                  '${folder} was not found in ${fileManager}, so nothing is shared. Create it, then restart slskd.',
-                  {
-                    folder: share.place.folder || share.storage,
-                    fileManager: share.storage,
-                  },
-                ),
-      }
+  const sharing = await resolveSharing(effects, shareTarget, target, grants)
+  const shared = sharing?.kind === 'ready' ? sharing.folder : null
   const assignedPeerPort = await sdk.host
     .getOwn(
       effects,
@@ -461,7 +460,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   await slskdYml.write(effects, yml)
 
   let slskdMounts = mountDownload(
-    noMounts().mountVolume({
+    sdk.Mounts.of().mountVolume({
       volume: sdk.volumes.main,
       subpath: 'slskd',
       mountpoint: appDir,
@@ -470,7 +469,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
     download,
     layout,
   )
-  if (shared) slskdMounts = mountFolder(slskdMounts, shared, true)
+  if (shared) {
+    slskdMounts = mountStorage(slskdMounts, shared.place, {
+      mountpoint: shared.dir,
+      subpath: shared.place.folder || null,
+      readonly: true,
+    })
+  }
 
   const slskdSub = sdk.SubContainer.of(
     effects,
@@ -493,7 +498,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         ssl: false,
       })
       .const()
-    const lidarrApiKey = await readLidarrApiKey(effects, lidarrAddress)
+    const lidarrApiKey = lidarrAddress ? await readLidarrApiKey(effects) : null
 
     if (!lidarrAddress) {
       lidarrProblem = 'missing'
@@ -540,7 +545,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         effects,
         { imageId: 'soularr' },
         mountDownload(
-          noMounts().mountVolume({
+          sdk.Mounts.of().mountVolume({
             volume: sdk.volumes.main,
             subpath: 'soularr',
             mountpoint: soularrDataDir,
@@ -606,19 +611,33 @@ export const main = sdk.setupMain(async ({ effects }) => {
       },
       requires: ['primary'],
     })
-    .addHealthCheck('sharing', () =>
-      shareTarget
-        ? {
-            ready: {
-              display: i18n('Sharing'),
-              gracePeriod: 0,
-              trigger: sdk.trigger.onceTrigger,
-              fn: () => sharing,
-            },
-            requires: ['primary'],
-          }
-        : null,
-    )
+    .addHealthCheck('sharing', () => {
+      if (!sharing) return null
+      return {
+        ready: {
+          display: i18n('Sharing'),
+          gracePeriod: 0,
+          trigger:
+            sharing.kind === 'offline'
+              ? sdk.trigger.statusTrigger(volumeRetryMs, { starting: 0 })
+              : sdk.trigger.onceTrigger,
+          fn: async (signal) => {
+            if (
+              sharing.kind === 'offline' &&
+              (await findFolder(effects, sharing.folder)) === 'found' &&
+              !signal.aborted
+            ) {
+              effects.constRetry?.()
+            }
+            return {
+              result: sharing.kind === 'ready' ? 'success' : 'failure',
+              message: sharing.message,
+            }
+          },
+        },
+        requires: ['primary'],
+      }
+    })
     .addHealthCheck('lidarr-missing', () =>
       lidarrProblem === 'missing'
         ? {

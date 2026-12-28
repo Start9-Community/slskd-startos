@@ -147,21 +147,19 @@ export function configuredDownloadDir(
     .downloadDir
 }
 
-export function overlaps(a: Place, b: Place) {
-  if (a.source !== b.source) return false
-  if (
-    a.source === 'volume' &&
-    b.source === 'volume' &&
-    a.volumeId !== b.volumeId
-  ) {
-    return false
-  }
-  const x = a.folder && `${a.folder}/`
-  const y = b.folder && `${b.folder}/`
+function overlaps(a: string, b: string) {
+  const prefix = (folder: string) =>
+    folder
+      .split('/')
+      .filter((part) => part && part !== '.')
+      .map((part) => `${part}/`)
+      .join('')
+  const x = prefix(a)
+  const y = prefix(b)
   return x.startsWith(y) || y.startsWith(x)
 }
 
-/** True when sharing `share` would include the download folder or its partials. */
+/** Whether share and download paths overlap on the same storage. */
 export function conflicts(download: Place, share: Place) {
   if (download.source !== share.source) return false
   if (
@@ -171,7 +169,9 @@ export function conflicts(download: Place, share: Place) {
   ) {
     return false
   }
-  if (overlaps(download, share)) return true
   const incomplete = downloadLayout('', download.folder).incompleteFolder
-  return overlaps({ ...download, folder: incomplete }, share)
+  return (
+    overlaps(download.folder, share.folder) ||
+    overlaps(incomplete, share.folder)
+  )
 }

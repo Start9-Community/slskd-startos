@@ -9,6 +9,7 @@ export const { createBackup, restoreInit } = sdk.setupBackups(
         '/slskd/downloads',
         '/slskd/logs',
         '/slskd/data/backups',
+        '/soularr/config.ini',
       ],
     }),
 )
