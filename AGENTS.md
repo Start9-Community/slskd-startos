@@ -8,27 +8,13 @@ bare clone with no workspace, the full guide is at <https://docs.start9.com/pack
 
 ## Traps in this package
 
-- The roots `/mnt/volumes/<name>`, `/mnt/filebrowser` and `/mnt/nextexplorer` are the ones Lidarr
-  uses. slskd's and Soularr's paths reach Lidarr unchanged, so changing a mountpoint here breaks
-  imports.
-- The `startos` and `soularr` API keys are limited to localhost. The package's JavaScript and
-  the Soularr subcontainer reach slskd at `127.0.0.1:5030`, which works because they share one
-  network namespace with `slskd-sub`. The `downtify` key (read/write, always written into
-  `slskd.yml`) and the `lidarr` key (administrator, only while the Lidarr plugin method is on)
-  accept the container bridge, which is where other packages on this server connect. StartOS's
-  proxies deliver Web UI requests from there too, so neither key is private to those packages.
-- The `connect-downtify` action id and the `downtify` key name are kept for existing installs. The
-  action is shown as Connect Another App and serves any app.
-- Incomplete downloads are a hidden sibling of the complete folder (`slskd/.downloads-incomplete`
-  next to `slskd/downloads`) on the same mount. slskd renames a finished file into the complete
-  folder, and that rename fails across mount points.
-- `main` returns `sdk.Daemons.dynamic`, which does not hash closures. A health check that reads
-  a value slskd's configuration does not contain must read it from `live`, or it keeps the value
-  from the build that started it.
-- Soularr's config parser expands `$`. Any user text written into `config.ini` must exclude it,
-  which is what `folderPattern` and the file-type pattern enforce; a shared volume's name can
-  contain it, so `main.ts` doubles it there.
-- Mounting a missing folder creates it in a file manager but fails on a shared volume.
-- `web.ip_address` is `0.0.0.0` because slskd's default `[::]` aborts where IPv6 is unavailable.
-- Soularr's web UI is deliberately left out of the image: it has no authentication and its
-  `/api/config` returns both API keys.
+- Never patch slskd or rebuild its image. The additional terms in `LICENSE` forbid distributing a
+  modified version under the name slskd; this package ships the unmodified upstream image.
+- Keep `/mnt/volumes/<name>`, `/mnt/filebrowser` and `/mnt/nextexplorer` as the mount roots. Lidarr
+  uses the same ones, and it imports from the paths slskd and Soularr report.
+- Keep incomplete downloads on the same mount as the download folder. slskd renames a finished file
+  into place, and a rename fails across mount points.
+- Don't return `sdk.Daemons.dynamic` from `main`. It leaves the last result of a removed health check
+  on the dashboard, so Sharing would still show a folder after the user stops sharing it.
+- Soularr's config parser expands `$`. User text written into `config.ini` must exclude it
+  (`folderPattern` and the file-type pattern do) or double it, as `main.ts` does for volume names.

@@ -1,3 +1,4 @@
+import { utils } from '@start9labs/start-sdk'
 import type { StoreType } from './fileModels/store.json'
 import { i18n } from './i18n'
 
@@ -13,6 +14,9 @@ export const soularrDataDir = '/data'
 // Lidarr's published host id and internal port.
 export const lidarrHostId = 'ui-multi'
 export const lidarrPort = 8686
+
+export const newKey = () =>
+  utils.getDefaultString({ charset: 'a-z,A-Z,0-9', len: 48 })
 
 export const localhostOnly = '127.0.0.1/32,::1/128'
 // The StartOS container bridge: requests from other services on this server arrive from it.

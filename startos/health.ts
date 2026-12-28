@@ -70,7 +70,7 @@ export async function soulseekStatus(
     return {
       result: 'failure',
       message: i18n(
-        'Not connected, and slskd has stopped retrying. Someone disconnected in the slskd web interface, the login was refused, or this Soulseek account logged in from another client. Check the logs, then connect again from the web interface or restart slskd.',
+        'Not connected, and slskd has stopped retrying. The login was refused, someone disconnected in the slskd web interface, or this Soulseek account logged in from another app. If the username is taken or the password is wrong, change them in Soulseek Account. Otherwise, restart slskd.',
       ),
     }
   }

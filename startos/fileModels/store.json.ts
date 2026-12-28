@@ -11,8 +11,7 @@ const shape = z.looseObject({
   startosApiKey: nullableString,
   soularrApiKey: nullableString,
   pluginApiKey: nullableString,
-  // Read/write key for other apps on this server. Written into slskd.yml on every start.
-  downtifyApiKey: nullableString,
+  appApiKey: nullableString,
   soulseekUsername: nullableString,
   soulseekPassword: nullableString,
   downloadTarget: storageSource.nullable().catch(null),

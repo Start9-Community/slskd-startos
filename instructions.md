@@ -2,7 +2,6 @@
 
 ## Documentation
 
-- [slskd](https://github.com/slskd/slskd) — the original project, by jpdillingham and contributors.
 - [slskd configuration reference](https://github.com/slskd/slskd/blob/master/docs/config.md) — what each slskd setting does.
 - [Soularr README](https://github.com/mrusse/soularr/blob/main/README.md) — how Soularr picks and imports albums for Lidarr.
 
@@ -21,7 +20,7 @@
 
 **How Soulseek works.** Soulseek has no central store of files. Everything you find is shared by another user, and you download it directly from them. A download can wait in that user's queue, and it stops if they go offline.
 
-**Other Soulseek users can see your server's IP address.** See [Your IP address](#your-ip-address).
+**Other Soulseek users can see your server's IP address**, whether or not you share anything. See [Your IP address](#your-ip-address).
 
 **Decide where downloads go.** You need one of these:
 
@@ -37,8 +36,6 @@ If Lidarr or another app will use the downloads, choose storage that it can use 
 3. Run **Download Folder**. Choose the shared volume or file manager, and a folder in it that is only for downloads. **Do not use your music library folder.** The folder is created if it is missing.
 4. Start slskd and check the **Soulseek Network** status on its StartOS dashboard. It turns green once you're logged in.
 5. Open the **Web UI** and sign in.
-
-The first time you run **Download Folder**, a shared volume is selected for you if slskd has **Read/write** access to one, with the folder `slskd/downloads`. Otherwise FileBrowser Quantum is selected, with the folder `slskd`. These are only suggestions. You can choose any volume, file manager or folder.
 
 **If Soulseek Network says the login was refused**, the username probably belongs to someone else, or the password is wrong. Run **Soulseek Account** again with a different name, or correct the password.
 
@@ -62,6 +59,7 @@ Run **Shared Folder**, choose where the folder is, and enter its name, such as `
 
 - The folder must already exist. It can't be the download folder, or be inside it or around it.
 - slskd can read it but never change it, so for a shared volume **Read** access is enough.
+- Anyone on Soulseek can browse and download everything in it, including its subfolders. Check that it holds nothing private.
 - For a shared volume, leaving the folder empty shares the whole volume.
 - After you add files to it, open **System → Shares** in the Web UI and select **Rescan Shares**.
 
@@ -88,24 +86,14 @@ Your downloads and shared files are not in slskd's backup. If they are on a shar
 Another app on your server can search and download through slskd.
 
 1. If the app also reads the downloaded files, give it access to the shared volume or file manager that holds the download folder.
-2. In slskd, run **Connect Another App**. It shows a URL, an API key and the path of the download folder. Run it again whenever you need them. The key never changes. The URL and path change only if slskd's port changes, or if you move the download folder or rename its shared volume.
+2. In slskd, run **Connect Another App**. It shows a URL, an API key and the path of the download folder. Run it again whenever you need them.
 3. Enter them in the other app. Copy the URL exactly as shown. It works only from services on this server.
 
-The path is where slskd finds the folder. Many StartOS services see a shared volume at the same place, `/mnt/volumes/<volume name>`. If the app sees it somewhere else, enter that path instead.
+If the app sees the shared volume somewhere other than `/mnt/volumes/<volume name>`, enter the path it uses instead.
 
-**Treat the API key like a password.** It can search, download, manage transfers, and read and send Soulseek messages as you, but it can't change slskd's settings. It works wherever the Web UI can be reached, so if you make the Web UI reachable from the internet, the key works from there too. The key can't be replaced, so give it only to apps you trust.
+**Treat the API key like a password.** It can search, download, manage transfers, and read and send Soulseek messages as you, but it can't change slskd's settings. It works wherever the Web UI can be reached, so if you make the Web UI reachable from the internet, the key works from there too. To cut off every app that has it, run **Connect Another App** with **Replace the API Key** turned on.
 
-### Example: Downtify
-
-[Downtify](https://github.com/henriquesebastiao/downtify) can use slskd as one of its audio sources. It reads the finished files itself, so both services need the same shared volume. It can't use FileBrowser Quantum or NextExplorer storage.
-
-1. Give slskd and Downtify **Read/write** access to the shared volume that holds slskd's download folder, and choose that volume in Downtify's **Music Folder** action.
-2. In slskd, run **Connect Another App**.
-3. In Downtify, open **Settings → Audio sources**, turn on **Use slskd**, and fill in:
-   - **Server URL** — the URL from the action.
-   - **API key** — the key from the action.
-   - **slskd download folder** — the path from the action.
-4. Select **Test connection**, then save.
+For example, in Downtify, open **Settings → Audio sources**, turn on **Use slskd**, and fill in **Server URL**, **API key** and **slskd download folder**. Downtify reads the finished files itself, so both services need **Read/write** access to the same shared volume.
 
 ## Lidarr
 
@@ -131,13 +119,13 @@ Lidarr searches Soulseek and downloads through slskd itself, using the third-par
 3. In Lidarr, add **Slskd** under **Settings > Indexers** and again under **Settings > Download Clients**. Enter that URL and API key in both.
 4. Add an artist or album in Lidarr and search for it. Lidarr downloads it through slskd, then moves it into your library.
 
-**Treat this API key like a password, and don't use it for anything else.** It has administrator rights in slskd, because the plugin's connection test needs them. Like the other key, it works wherever the Web UI can be reached.
+**Treat this API key like a password, and don't use it for anything else.** It has administrator rights in slskd, because the plugin's connection test needs them. Like the other key, it works wherever the Web UI can be reached. To replace it, choose **Off**, then **Lidarr plugin** again.
 
 ### Soularr
 
 Soularr is a helper included with slskd. It checks Lidarr for missing albums on a timer, downloads them, and tells Lidarr to import them. There is nothing to install in Lidarr.
 
-1. In slskd, run **Lidarr**, choose **Soularr**, and save. You can change the preferred file types, how strictly files must match, and how often Soularr checks. Change how often it checks only while no album is downloading, because that restarts Soularr and it forgets albums in progress.
+1. In slskd, run **Lidarr**, choose **Soularr**, and save. You can change the preferred file types, how strictly files must match, and how often Soularr checks. Change these settings only while no album is downloading, because saving restarts Soularr and it forgets albums in progress.
 2. In Lidarr, add an artist or album and make sure it's monitored. Soularr picks up missing albums on its next check.
 
 The **Lidarr Automation** status says if Lidarr can't be reached, or can't see the download folder.
@@ -146,10 +134,9 @@ The **Lidarr Automation** status says if Lidarr can't be reached, or can't see t
 
 - **Few search results, or some users can't be reached.** Follow [Receiving incoming connections](#receiving-incoming-connections).
 - **Users refuse to send you files.** Some only send to people who share. See [Sharing](#sharing).
-- **slskd has stopped, and the Download Folder status shows an error.** The shared volume that holds the download folder is offline, or slskd lost its access. The status says which. slskd starts by itself once the volume is back with **Read/write** access.
+- **slskd isn't running, and the Download Folder status shows an error.** The storage that holds the download folder is missing or offline, or slskd lost its access. The status says which. slskd starts by itself once that is fixed.
 - **The Sharing status shows an error.** slskd keeps running but shares nothing. The status says whether the folder is missing, its volume is offline, or slskd lost its access.
-- **Another app can't connect.** Run **Connect Another App** again and copy the URL and key exactly.
-- **Another app connects but can't find the files.** Check that it has access to the storage that holds the download folder, and that the path is right for that app. If you renamed the shared volume, slskd follows the new name by itself, but the other app needs the new path from **Connect Another App**.
+- **Another app connects but can't find the files.** Check that it has access to the storage that holds the download folder, and that the path is right for that app. If you moved the download folder or renamed its shared volume, run **Connect Another App** again for the new path.
 - **An album stays in the download folder and never reaches your library.** Check these in Lidarr:
   - The artist's folder may be inside the download folder. Open the artist, choose **Edit**, and set a path in your music library.
   - The album may be flagged **Has unmatched tracks**. Open **Activity > Queue** or **Wanted > Manual Import**, match the files yourself, and import.
