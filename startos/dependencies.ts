@@ -24,9 +24,6 @@ export const dependencies = sdk.Dependencies.of()
       description: filebrowserDescription,
       metadata: {
         title: 'FileBrowser Quantum',
-        // Local files: start-cli pack fetches remote icons over HTTP and, when a
-        // response is not a recognized image, stores it as icon.ico and then
-        // fails with "cannot filter out unhashed file icon.ico".
         icon: 'icons/filebrowser.svg',
       },
       versionRange: '>=2.63.18:3 || >=#quantum:1.5.2:0',

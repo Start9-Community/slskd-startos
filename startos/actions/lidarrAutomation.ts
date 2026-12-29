@@ -1,7 +1,7 @@
 import { storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
-import { uiHostId, uiPort } from '../utils'
+import { newKey, uiHostId, uiPort } from '../utils'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -9,7 +9,7 @@ const inputSpec = InputSpec.of({
   mode: Value.union({
     name: i18n('Method'),
     description: i18n(
-      'Lidarr plugin: Lidarr searches and downloads through slskd itself, using the Tubifarry plugin you install in Lidarr. Saving shows the address and API key to enter in Lidarr. Soularr: a helper in this package regularly reads the albums Lidarr is missing, downloads them, and asks Lidarr to import them. Never use both at once.',
+      'Lidarr plugin: Lidarr searches and downloads through slskd itself, using the Tubifarry plugin you install in Lidarr. Saving shows the address and API key to enter in Lidarr. Soularr: a helper in this package regularly reads the albums Lidarr is missing, downloads them, and asks Lidarr to import them.',
     ),
     default: 'off',
     variants: Variants.of({
@@ -106,11 +106,11 @@ export const lidarrAutomation = sdk.Action.withInput(
   async () => ({
     name: 'Lidarr',
     description: i18n(
-      'Optional. Download the albums Lidarr wants from Soulseek. Lidarr moves each finished album from the download folder into its own Root Folder. Requires Lidarr, with access to the shared volume or file manager that holds the download folder. Changing the method restarts slskd.',
+      'Optional. Download the albums Lidarr wants from Soulseek. Lidarr moves each finished album from the download folder into its own Root Folder. Requires Lidarr, with access to the shared volume or file manager that holds the download folder. Saving restarts slskd.',
     ),
     warning: null,
     allowedStatuses: 'any',
-    group: null,
+    group: i18n('Connected Apps'),
     visibility: 'enabled',
   }),
 
@@ -165,7 +165,6 @@ export const lidarrAutomation = sdk.Action.withInput(
       return null
     }
 
-    const apiKey = await storeJson.read((s) => s.pluginApiKey).once()
     const address = await sdk.host
       .getBridgeAddress(effects, {
         hostId: uiHostId,
@@ -173,16 +172,20 @@ export const lidarrAutomation = sdk.Action.withInput(
         ssl: false,
       })
       .once()
-    if (!apiKey || !address) {
+    if (!address) {
       throw new Error(
         i18n(
           'slskd has no address or API key yet. Start slskd, then try again.',
         ),
       )
     }
+    const store = await storeJson.read().once()
+    const apiKey =
+      (store?.lidarrPluginEnabled && store.pluginApiKey) || newKey()
     await storeJson.merge(effects, {
       soularrEnabled: false,
       lidarrPluginEnabled: true,
+      pluginApiKey: apiKey,
     })
 
     return {

@@ -38,11 +38,11 @@ export const soulseekAccount = sdk.Action.withInput(
   async () => ({
     name: i18n('Soulseek Account'),
     description: i18n(
-      'Set the username and password slskd uses to log in to the Soulseek network. Accounts are free and need no sign-up. Saving restarts slskd.',
+      'Set the username and password slskd uses to log in to the Soulseek network. Accounts are free and need no sign-up. Other Soulseek users can see your server’s IP address. Saving restarts slskd.',
     ),
     warning: null,
     allowedStatuses: 'any',
-    group: null,
+    group: i18n('Accounts'),
     visibility: 'enabled',
   }),
 

@@ -2,7 +2,7 @@ import { utils } from '@start9labs/start-sdk'
 import { storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
-import { adminUsername } from '../utils'
+import { adminUsername, newKey } from '../utils'
 
 export const setAdminPassword = sdk.Action.withoutInput(
   'set-admin-password',
@@ -24,7 +24,7 @@ export const setAdminPassword = sdk.Action.withoutInput(
           )
         : null,
       allowedStatuses: 'any',
-      group: null,
+      group: i18n('Accounts'),
       visibility: 'enabled',
     }
   },
@@ -35,7 +35,7 @@ export const setAdminPassword = sdk.Action.withoutInput(
       len: 32,
     })
     // A new signing key ends every session signed in with the old password.
-    const jwtKey = utils.getDefaultString({ charset: 'a-z,A-Z,0-9', len: 48 })
+    const jwtKey = newKey()
     await storeJson.merge(effects, { adminPassword, jwtKey })
 
     return {

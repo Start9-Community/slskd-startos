@@ -35,7 +35,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     id: 'peer',
     description: i18n('Incoming connections from other Soulseek users'),
     type: 'p2p',
-    masked: true,
+    masked: false,
     schemeOverride: null,
     username: null,
     path: '',

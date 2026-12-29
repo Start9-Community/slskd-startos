@@ -1,37 +1,46 @@
-import { utils } from '@start9labs/start-sdk'
 import { storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
 import {
   configuredDownloadDir,
   defaultVolumeFolder,
+  newKey,
   sharedVolumePath,
   uiHostId,
   uiPort,
 } from '../utils'
 
-const secret = () => utils.getDefaultString({ charset: 'a-z,A-Z,0-9', len: 48 })
+const { InputSpec, Value } = sdk
 
-export const connectDowntify = sdk.Action.withoutInput(
-  'connect-downtify',
+const inputSpec = InputSpec.of({
+  replaceKey: Value.toggle({
+    name: i18n('Replace the API Key'),
+    description: i18n(
+      'Create a new API key. Apps that use the old one stop working until you give them the new one, and slskd restarts.',
+    ),
+    default: false,
+  }),
+})
+
+export const connectApp = sdk.Action.withInput(
+  'connect-app',
 
   async () => ({
     name: i18n('Connect Another App'),
     description: i18n(
-      'Shows the address, API key and download folder that another app on this server, such as Downtify, needs to search and download through slskd. The API key stays the same each time.',
+      'Shows the address, API key and download folder that another app on this server, such as Downtify, needs to search and download through slskd.',
     ),
     warning: null,
     allowedStatuses: 'any',
-    group: null,
+    group: i18n('Connected Apps'),
     visibility: 'enabled',
   }),
 
-  async ({ effects }) => {
-    let apiKey = await storeJson.read((s) => s.downtifyApiKey).once()
-    if (!apiKey) {
-      apiKey = secret()
-      await storeJson.merge(effects, { downtifyApiKey: apiKey })
-    }
+  inputSpec,
+
+  async () => null,
+
+  async ({ effects, input }) => {
     const address = await sdk.host
       .getBridgeAddress(effects, {
         hostId: uiHostId,
@@ -47,6 +56,11 @@ export const connectDowntify = sdk.Action.withoutInput(
       )
     }
     const store = await storeJson.read().once()
+    let apiKey = input.replaceKey ? null : store?.appApiKey
+    if (!apiKey) {
+      apiKey = newKey()
+      await storeJson.merge(effects, { appApiKey: apiKey })
+    }
     const grants = await sdk.getSharedVolumes(effects).once()
     const configured = store ? configuredDownloadDir(store, grants) : null
 
@@ -54,7 +68,7 @@ export const connectDowntify = sdk.Action.withoutInput(
       version: '1' as const,
       title: i18n('Connect Another App'),
       message: i18n(
-        'Enter this URL and API key in the other app. If it also reads the downloaded files, give it access to the storage that holds them and enter the path below. For example, in Downtify open Settings, then Audio sources, turn on Use slskd, and fill in Server URL, API key and slskd download folder. The key can also read and send Soulseek messages, so treat it like a password. Run this action again to see them later.',
+        'Enter this URL and API key in the other app. If it also reads the downloaded files, give it access to the storage that holds them and enter the path below. The key can also read and send Soulseek messages, so treat it like a password. Run this action again to see them later.',
       ),
       result: {
         type: 'group' as const,

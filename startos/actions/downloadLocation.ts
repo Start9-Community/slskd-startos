@@ -104,7 +104,7 @@ export const downloadLocation = sdk.Action.withInput(
     ),
     warning: null,
     allowedStatuses: 'any',
-    group: null,
+    group: i18n('Downloads and Sharing'),
     visibility: 'enabled',
   }),
 
